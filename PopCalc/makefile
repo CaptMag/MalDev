@@ -1,4 +1,4 @@
-ASM = "C:/Program Files/NASM/nasm.exe"
+ASM = nasm
 ASMFLAGS = -f bin
 
 ASM_SRC = CalcShellcode.asm

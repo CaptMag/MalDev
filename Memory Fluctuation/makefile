@@ -1,6 +1,6 @@
 CC = x86_64-w64-mingw32-gcc
 
-ASM = "C:/Program Files/NASM/nasm.exe"
+ASM = nasm
 ASMFLAGS = -f bin
 
 ASM_SRC = PopCalc/CalcShellcode.asm

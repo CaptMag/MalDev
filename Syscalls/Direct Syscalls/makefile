@@ -1,4 +1,4 @@
-ASM = "C:/Program Files/NASM/nasm.exe"
+ASM = nasm
 ASMFLAGS = -f win64
 
 CC = x86_64-w64-mingw32-gcc
