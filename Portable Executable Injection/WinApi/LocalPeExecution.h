@@ -19,26 +19,6 @@ typedef BOOL(WINAPI*	MAIN)							();
 #define U_PTR( x )			( ULONG_PTR )( x )
 #define C_PTR( x )			( PVOID )( x )
 
-typedef struct
-{
-
-	struct
-	{
-
-		PIMAGE_NT_HEADERS		pImgNtHdrs;
-		PIMAGE_SECTION_HEADER	pImgSecHdr;
-
-		PIMAGE_DATA_DIRECTORY	pEntryImportDataDir;
-		PIMAGE_DATA_DIRECTORY	pEntryBaseRelocDataDir;
-		PIMAGE_DATA_DIRECTORY	pEntryExceptionDataDir;
-		PIMAGE_DATA_DIRECTORY	pEntryExportDataDir;
-		PIMAGE_DATA_DIRECTORY	pEntryTLSDataDir;
-
-
-	} PeHeaders;
-
-} Win32, * pWin32;
-
 typedef struct _BASE_RELOCATION_ENTRY {
 	WORD	Offset : 12;
 	WORD	Type : 4;

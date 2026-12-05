@@ -1,5 +1,7 @@
 #include "NtdllUnhooking.h"
 
+#define NTDLL_PATH L"C:\\Windows\\System32\\Ntdll.dll"
+
 // References:
 // https://github.com/SaadAhla/ntdlll-unhooking-collection
 // https://github.com/tlsbollei/HookDetector
@@ -8,20 +10,12 @@
 int main(void)
 {
 
-	PVOID NtProtectVirtualMemoryAddress = NULL;
 
-	if ((NtProtectVirtualMemoryAddress = GetProcAddress(GetModuleHandleW(L"Ntdll.dll"), "NtProtectVirtualMemory")) == NULL)
+	if (!MapAndWriteUnhookedNtdll(NTDLL_PATH))
 	{
-		PRINT_ERROR("GetProcAddress");
+		PRINT_ERROR("MapAndWriteUnhookedNtdll");
 		return 1;
 	}
-
-	INFO("Checking If NtApi is Hooked...");
-
-	CHAR("To Continue...");
-	getchar();
-
-	CheckForHookedNtApi(NtProtectVirtualMemoryAddress);
 
 	OKAY("Done!");
 

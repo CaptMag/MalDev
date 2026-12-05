@@ -1,84 +1,137 @@
 #include "Syscalls.h"
 
-DWORD djb2W(PWSTR str, SIZE_T length)
-{
-	DWORD	hash = 5381;
-	PUCHAR	Ptr = (PUCHAR)str;
-
-	do
-	{
-		UCHAR Char = *Ptr;
-
-		if (!length)
-		{
-			if (!*Ptr)
-				break;
-		}
-		else
-		{
-			if ((ULONG)(Ptr - (PUCHAR)str) >= length)
-				break;
-
-			if (!*Ptr)
-				Ptr++;
-		}
-
-		if (Char >= 'a')
-			Char -= 0x20;
-
-		hash = ((hash << 5) + hash) + Char;
-		++Ptr;
-
-	} while (TRUE);
-
-	return hash;
-}
-
-DWORD djb2A(char* str)
-{
-	DWORD	hash = 5381;
-	PUCHAR	Ptr = str;
-
-	do
-	{
-
-		UCHAR Char = *Ptr;
-
-		if (!*Ptr) break;
-
-		if (!*Ptr)
-			Ptr++;
-
-		if (Char >= 'a')
-			Char -= 0x20;
-
-		hash = ((hash << 5) + hash) + Char;
-		++Ptr;
-
-	} while (TRUE);
-
-	return hash;
-}
-
-PVOID LoadDllModule
+uint32_t
+HashAnsiStringCrc32
 (
-	_In_ DWORD DllModuleHash
+	_In_ LPCSTR aString
 )
 {
 
-	PPEB					pPeb		= (PPEB)__readgsqword(0x60);
-	PPEB_LDR_DATA			pLdr		= (PPEB_LDR_DATA)pPeb->Ldr;
-	PLIST_ENTRY				Head		= &pLdr->InLoadOrderModuleList;
-	PLIST_ENTRY				pList		= Head->Flink;
-	PLDR_DATA_TABLE_ENTRY	pDataLdr	= NULL;
+	uint32_t	crc = 0xFFFFFFFF;
+	size_t		i	= 0;
+
+	while (aString[i] != '\0')
+	{
+
+		uint8_t byte = aString[i];
+		crc = crc ^ byte;
+
+		for (uint8_t j = 8; j > 0; --j)
+		{
+
+			crc = (crc >> 1) ^ ((crc & 1) ? 0xEDB88320u : 0u);
+
+		}
+		i++;
+
+	}
+
+	return crc ^ 0xFFFFFFFF;
+
+}
+
+uint32_t
+HashWideStringCrc32
+(
+	_In_ LPCWSTR wString
+)
+{
+
+	uint32_t	crc = 0xFFFFFFFF;
+	size_t		i	= 0;
+
+	while (wString[i] != '\0')
+	{
+
+		uint8_t byte = wString[i];
+		crc = crc ^ byte;
+
+		for (uint8_t j = 8; j > 0; --j)
+		{
+
+			crc = (crc >> 1) ^ ((crc & 1) ? 0xEDB88320u : 0u);
+
+		}
+		i++;
+
+	}
+
+	return crc ^ 0xFFFFFFFF;
+
+}
+
+HMODULE
+GetModuleHandleH
+(
+	_In_ uint32_t DllModuleHash
+)
+{
+
+	PPEB					pPeb				= (PPEB)__readgsqword(0x60);
+	PPEB_LDR_DATA			pLdr				= (PPEB_LDR_DATA)pPeb->Ldr;
+	PLIST_ENTRY				Head				= &pLdr->InLoadOrderModuleList;
+	PLIST_ENTRY				pList				= Head->Flink;
+	PLDR_DATA_TABLE_ENTRY	pDataLdr			= NULL;
+
+	HMODULE					ModuleBaseAddress	= NULL;
 
 	for (pList; pList != Head; pList = pList->Flink)
 	{
 
 		pDataLdr = (PLDR_DATA_TABLE_ENTRY)pList;
 
-		if (djb2W(pDataLdr->BaseDllName.Buffer, pDataLdr->BaseDllName.Length) == DllModuleHash)
-			return pDataLdr->DllBase;
+		if (HashWideStringCrc32(pDataLdr->BaseDllName.Buffer) == DllModuleHash)
+		{
+			ModuleBaseAddress = (HMODULE)pDataLdr->DllBase;
+			break;
+		}
+
+	}
+
+	return ModuleBaseAddress;
+
+}
+
+PVOID
+ResolveHashedAddress
+(
+	_In_		PVOID		ModuleBaseAddress,
+	_In_		uint32_t	FunctionHash
+)
+{
+
+	PIMAGE_NT_HEADERS64		pImageNtHeader			= NULL;
+	PIMAGE_EXPORT_DIRECTORY pImageExportDirectory	= NULL;
+	PDWORD					AddressOfFunctions		= NULL;
+	PDWORD					AddressOfNames			= NULL;
+	PWORD					AddressOfNamesOrdinals	= NULL;
+
+	PCHAR					FunctionName			= NULL;
+	PVOID					FunctionAddress			= NULL;
+	PCHAR					FunctionMod				= NULL;
+	CHAR					ForwarderName[MAX_PATH] = { 0 };
+	DWORD					DotOffset				= 0;
+	DWORD					OrdinalIndex			= 0;
+
+	pImageNtHeader			= (PIMAGE_NT_HEADERS64)(U_PTR(ModuleBaseAddress) + ((PIMAGE_DOS_HEADER)ModuleBaseAddress)->e_lfanew);
+	pImageExportDirectory	= (PIMAGE_EXPORT_DIRECTORY)(U_PTR(ModuleBaseAddress) + pImageNtHeader->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress);
+
+	AddressOfNames			= (PDWORD)(U_PTR(ModuleBaseAddress) + pImageExportDirectory->AddressOfNames);
+	AddressOfFunctions		= (PDWORD)(U_PTR(ModuleBaseAddress) + pImageExportDirectory->AddressOfFunctions);
+	AddressOfNamesOrdinals	= (PWORD)(U_PTR(ModuleBaseAddress) + pImageExportDirectory->AddressOfNameOrdinals);
+
+	for (DWORD i = 0; i < pImageExportDirectory->NumberOfNames; i++)
+	{
+
+		FunctionName = (PCHAR)(U_PTR(ModuleBaseAddress) + AddressOfNames[i]);
+
+		if (HashAnsiStringCrc32(FunctionName) == FunctionHash)
+		{
+
+			FunctionAddress = C_PTR(U_PTR(ModuleBaseAddress) + AddressOfFunctions[AddressOfNamesOrdinals[i]]);
+			return ((FunctionAddress != NULL)) ? FunctionAddress : NULL;
+
+		}
 
 	}
 
@@ -86,257 +139,97 @@ PVOID LoadDllModule
 
 }
 
-BOOLEAN PatchSyscallHook
+INT
+WINAPI
+SyscallMemCmp // basically just memcmp, but checks if the original 4 bytes of the ntapi is hooked
 (
-	_In_ PBYTE OriginalByteSequence,
-	_In_ SIZE_T BytesSize,
-	_In_ PVOID FunctionAddress
+	_In_ PVOID NtFunctionAddress
 )
 {
 
-	DWORD OldProtection = 0;
+	PBYTE VirtualAddress = (PBYTE)NtFunctionAddress;
 
-	// u could use PAGE_EXECUTE_READWRITE, but whatever
-	if (VirtualProtect(FunctionAddress, BytesSize, PAGE_EXECUTE_WRITECOPY, &OldProtection))
-	{
+	if (VirtualAddress[0] == 0x4C && VirtualAddress[1] == 0x8B && VirtualAddress[2] == 0xD1 && VirtualAddress[3] == 0xB8)
+		return 0x00;
 
-		memcpy(FunctionAddress, (PVOID)OriginalByteSequence, BytesSize);
-		VirtualProtect(FunctionAddress, BytesSize, OldProtection, &OldProtection);
-		FlushInstructionCache(GetCurrentProcess(), FunctionAddress, BytesSize);
-		INFO("Function Address Patched with Syscall Byte Sequence!");
-		return TRUE;
-
-	}
-	return FALSE;
+	return 1;
 
 }
 
-BOOLEAN SearchHooks
+BOOLEAN
+ResolveIndirectSyscall
 (
-	_In_ pSyscallInfo Syscalls,
-	_In_ PVOID FunctionAddress
+	_In_	uint64_t	FunctionHash,
+	_Out_	Syscaller*	SyscallGate
 )
 {
 
-	BYTE	OriginalByteSequence[] = { 0x4c, 0x8b, 0xd1, 0xb8 };
-	SIZE_T	BytesSize = sizeof(OriginalByteSequence);
-
-	if (memcmp(FunctionAddress, OriginalByteSequence, BytesSize) != 0) // different sequence, most likely hooked
-	{
-		Syscalls->SyscallHook = TRUE;
-		if (*((UCHAR*)FunctionAddress) == JMP_OPCODE)
-		{
-			// can we try patching it first?
-			if (!PatchSyscallHook(OriginalByteSequence, BytesSize, FunctionAddress))
-			{
-				PRINT_ERROR("PatchSyscallHook");
-				return FALSE;
-			}
-			// didn't work
-			INFO("Performing SSN|Syscall Search");
-			return FALSE;
-		}
-		else if (*((UCHAR*)FunctionAddress) == 0xFF && *((UCHAR*)FunctionAddress + 1) == 0x25) // jmp qword [...]
-		{
-			// can we try patching it first?
-			if (!PatchSyscallHook(OriginalByteSequence, BytesSize, FunctionAddress))
-			{
-				PRINT_ERROR("PatchSyscallHook");
-				return FALSE;
-			}
-			// didn't work
-			INFO("Performing SSN|Syscall Search");
-			return FALSE;
-		}
-
-		// something else failed, idk
+	if ((SyscallGate->NtExportAddress = ResolveHashedAddress(GetModuleHandleH(ntdll_dll_HASH), FunctionHash)) == NULL)
 		return FALSE;
 
-	}
+	BOOLEAN FoundSSNOpcode		= FALSE;
 
-	Syscalls->SyscallHook = FALSE;
-	return TRUE;
+	PBYTE	NextSyscallStubDown = 0;
+	PBYTE	NextSyscallStubUp	= 0;
 
-}
 
-BOOLEAN FetchSyscalls
-(
-	_In_ PVOID FunctionAddress,
-	_In_ pSyscallInfo Syscalls
-)
-{
-
-	// populate it first, ensure that SyscallHook is initialized
-	if (!SearchHooks(Syscalls, FunctionAddress))
-	{
-		PRINT_ERROR("SearchHooks");
-		return FALSE;
-	}
-
-	if (Syscalls->SyscallHook == FALSE)
+	// non-hooked syscall stub
+	if (SyscallMemCmp(SyscallGate->NtExportAddress) == 0x00)
 	{
 
-		// no need to search for other NtApi's SSN/Syscall address
-		if (*((PBYTE)FunctionAddress) == 0x4c
-			&& *((PBYTE)FunctionAddress + 1) == 0x8b
-			&& *((PBYTE)FunctionAddress + 2) == 0xd1
-			&& *((PBYTE)FunctionAddress + 3) == 0xb8
-			&& *((PBYTE)FunctionAddress + 6) == 0x00
-			&& *((PBYTE)FunctionAddress + 7) == 0x00)
+		SyscallGate->SSN = *((PWORD)((PBYTE)SyscallGate->NtExportAddress + 4));
+
+		FoundSSNOpcode = TRUE;
+
+	}
+	else // hooked syscall stub
+	{
+
+		for (DWORD i = 1; i < SEARCH_RANGE; i++)
 		{
 
-			BYTE high = *((PBYTE)FunctionAddress + 5);
-			BYTE low = *((PBYTE)FunctionAddress + 4);
+			NextSyscallStubDown = (PBYTE)SyscallGate->NtExportAddress + i * DOWN;
+			NextSyscallStubUp	= (PBYTE)SyscallGate->NtExportAddress + i * UP;
 
-			Syscalls->SyscallInfo.SyscallNumber = (high << 8) | low;
-
-			for (DWORD i = 0; i < 32; i++)
+			if (SyscallMemCmp(NextSyscallStubDown) == 0x00)
 			{
 
-				if (*((PBYTE)FunctionAddress + i) == 0x0F && *((PBYTE)FunctionAddress + i + 1) == 0x05)
-				{
+				SyscallGate->SSN = (*((PWORD)(NextSyscallStubDown + 4)) - i);
 
-					Syscalls->SyscallInfo.SyscallInstruction = C_PTR((INT_PTR)FunctionAddress + i);
-					break;
-
-				}
+				FoundSSNOpcode = TRUE;
+				break;
 
 			}
+			else if (SyscallMemCmp(NextSyscallStubUp) == 0x00)
+			{
 
+				SyscallGate->SSN = (*((PWORD)(NextSyscallStubUp + 4)) + i);
+
+				FoundSSNOpcode = TRUE;
+				break;
+
+			}
 
 		}
 
 	}
-	else if (Syscalls->SyscallHook == TRUE)
+
+	if (!FoundSSNOpcode)
+		return FALSE;
+
+	for (DWORD x = 0; x < SEARCH_RANGE; x++)
 	{
 
-		for (DWORD x = 0; x < SEARCH_RANGE; x++)
+		if (*((PBYTE)SyscallGate->NtExportAddress + x) == 0x0F && *((PBYTE)SyscallGate->NtExportAddress + x + 1) == 0x05)
 		{
 
-			if (*((PBYTE)FunctionAddress + x * DOWN) == 0x4c
-				&& *((PBYTE)FunctionAddress + 1 + x * DOWN) == 0x8b
-				&& *((PBYTE)FunctionAddress + 2 + x * DOWN) == 0xd1
-				&& *((PBYTE)FunctionAddress + 3 + x * DOWN) == 0xb8
-				&& *((PBYTE)FunctionAddress + 6 + x * DOWN) == 0x00
-				&& *((PBYTE)FunctionAddress + 7 + x * DOWN) == 0x00)
-			{
-
-				BYTE high = *((PBYTE)FunctionAddress + 5 * DOWN);
-				BYTE low = *((PBYTE)FunctionAddress + 4 * DOWN);
-
-				Syscalls->SyscallInfo.SyscallNumber = (high << 8) | low;
-				PBYTE StubDown = (PBYTE)FunctionAddress + x * DOWN;
-
-				for (DWORD i = 0; i < 32; i++)
-				{
-
-					if (*((PBYTE)StubDown + i) == 0x0F && *((PBYTE)StubDown + i + 1) == 0x05)
-					{
-
-						Syscalls->SyscallInfo.SyscallInstruction = C_PTR((INT_PTR)StubDown + i);
-						break;
-
-					}
-
-				}
-
-			}
-
-			if (*((PBYTE)FunctionAddress + x * UP) == 0x4c
-				&& *((PBYTE)FunctionAddress + 1 + x * UP) == 0x8b
-				&& *((PBYTE)FunctionAddress + 2 + x * UP) == 0xd1
-				&& *((PBYTE)FunctionAddress + 3 + x * UP) == 0xb8
-				&& *((PBYTE)FunctionAddress + 6 + x * UP) == 0x00
-				&& *((PBYTE)FunctionAddress + 7 + x * UP) == 0x00)
-			{
-
-				BYTE high = *((PBYTE)FunctionAddress + 5 * UP);
-				BYTE low = *((PBYTE)FunctionAddress + 4 * UP);
-
-				Syscalls->SyscallInfo.SyscallNumber = (high << 8) | low;
-				PBYTE StubUp = (PBYTE)FunctionAddress + x * UP;
-
-				for (DWORD i = 0; i < 32; i++)
-				{
-
-					if (*((PBYTE)StubUp + i) == 0x0F && *((PBYTE)StubUp + i + 1) == 0x05)
-					{
-
-						Syscalls->SyscallInfo.SyscallInstruction = C_PTR((INT_PTR)StubUp + i);
-						break;
-
-					}
-
-				}
-
-			}
+			SyscallGate->SyscallGate = C_PTR((INT_PTR)SyscallGate->NtExportAddress + x);
 			break;
 
-
 		}
 
 	}
 
-	if (Syscalls->SyscallInfo.SyscallNumber == NULL)
-		return FALSE;
-
-	return TRUE;
-
-}
-
-BOOLEAN InvokeSyscalls
-(
-	_In_ pSyscallInfo SyscallConfig,
-	_In_ PVOID BaseAddress,
-	_In_ DWORD ApiHash
-)
-{
-
-	PIMAGE_NT_HEADERS64		pImageNtHeader			= NULL;
-	PIMAGE_EXPORT_DIRECTORY pImageExportDirectory	= NULL;
-
-	PVOID					FunctionAddress			= NULL;
-	PCHAR					FunctionName			= NULL;
-
-	PDWORD					AddressOfFunctions		= NULL;
-	PDWORD					AddressOfNames			= NULL;
-	PWORD					AddressOfNamesOrdinals	= NULL;
-
-
-	pImageNtHeader = (PIMAGE_NT_HEADERS64)(U_PTR(BaseAddress) + ((PIMAGE_DOS_HEADER)BaseAddress)->e_lfanew);
-	if (pImageNtHeader->Signature != IMAGE_NT_SIGNATURE)
-		return FALSE;
-
-	if (!(pImageExportDirectory = (PIMAGE_EXPORT_DIRECTORY)(U_PTR(BaseAddress) + pImageNtHeader->OptionalHeader.DataDirectory[0].VirtualAddress)) || pImageExportDirectory == NULL)
-		return FALSE;
-
-	AddressOfFunctions		= C_PTR(U_PTR(BaseAddress) + pImageExportDirectory->AddressOfFunctions);
-	AddressOfNames			= C_PTR(U_PTR(BaseAddress) + pImageExportDirectory->AddressOfNames);
-	AddressOfNamesOrdinals	= C_PTR(U_PTR(BaseAddress) + pImageExportDirectory->AddressOfNameOrdinals);
-
-	for (DWORD i = 0; i < pImageExportDirectory->NumberOfNames; i++)
-	{
-
-		FunctionName	= (PCHAR)(U_PTR(BaseAddress) + AddressOfNames[i]);
-		FunctionAddress = C_PTR((U_PTR(BaseAddress) + AddressOfFunctions[AddressOfNamesOrdinals[i]]));
-
-		if (ApiHash == djb2A(FunctionName))
-		{
-
-			if (!FetchSyscalls(FunctionAddress, SyscallConfig))
-			{
-				PRINT_ERROR("FetchSyscalls");
-				return FALSE;
-			}
-
-			SyscallConfig->SyscallInfo.FunctionAddress = FunctionAddress;
-
-			return TRUE;
-
-		}
-
-	}
-
-	return FALSE;
+	return ((SyscallGate->SyscallGate != NULL && FoundSSNOpcode)) ? TRUE : FALSE;
 
 }

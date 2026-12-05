@@ -12,19 +12,9 @@
 #define PRINT_ERROR(MSG, ...) fprintf(stderr, "[!] " MSG " Failed! Error: 0x%lx""\n", GetLastError())
 #define NTERROR(MSG, ...) fprintf(stderr, "[!] " MSG " Failed! Error: 0x%08X""\n", Status)
 
-BOOL CreateTargetProcess
-(
-	_In_ LPCWSTR TargetProcessPath,
-	_Out_ HANDLE* ProcessHandle,
-	_Out_ DWORD* ProcessId,
-	_Out_ DWORD* ThreadId
-);
-
-BOOLEAN ExecuteProcessHypnosis
+BOOLEAN 
+ExecuteProcessHypnosis
 (
 	_In_ PVOID Payload,
-	_In_ SIZE_T PayloadSize,
-	_In_ HANDLE ProcessHandle,
-	_In_ DWORD ProcessId,
-	_In_ DWORD ThreadId
+	_In_ SIZE_T PayloadSize
 );

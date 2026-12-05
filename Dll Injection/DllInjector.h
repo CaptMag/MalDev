@@ -8,17 +8,9 @@
 #define CHAR(MSG, ...) printf("[>] Press <Enter> to "		MSG "\n", ##__VA_ARGS__)
 #define PRINT_ERROR(MSG, ...) fprintf(stderr, "[!] " MSG " Failed! Error: 0x%lx""\n", GetLastError())
 
-BOOL GetProcessHandleAndPid
+BOOLEAN
+DllInjection
 (
-	_In_ LPCWSTR TargetProcess,
-	_Out_ HANDLE* ProcessHandle,
-	_Out_ DWORD* ProcessId
-);
-
-BOOL DllInjection
-(
-	_In_ HANDLE ProcessHandle,
 	_In_ LPCWSTR Payload,
-	_In_ SIZE_T PayloadSize,
-	_In_ DWORD ProcessId
+	_In_ SIZE_T PayloadSize
 );

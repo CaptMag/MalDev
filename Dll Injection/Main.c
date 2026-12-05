@@ -1,18 +1,13 @@
 #include "DllInjector.h"
 
-#define TARGET_PROCESS L"notepad.exe"
-
 int main()
 {
 
 	LPCWSTR DllPath					= L".\\Dll\\Dll.dll";
+
 	WCHAR	FullDllPath[MAX_PATH]	= { 0 };
 
-	HANDLE	ProcessHandle			= NULL;
-	HANDLE	ThreadHandle			= NULL;
-
-	DWORD	ProcessId				= 0;
-	SIZE_T	PayloadSize				= 0;
+	DWORD	FileBufferSize			= 0;
 
 	if (GetFullPathNameW(DllPath, MAX_PATH, FullDllPath, NULL) == 0)
 	{
@@ -20,17 +15,9 @@ int main()
 		return 1;
 	}
 
-	INFO("Full Path: %ls", FullDllPath);
+	FileBufferSize = (wcslen(FullDllPath) + 1) * sizeof(WCHAR);
 
-	PayloadSize = (wcslen(FullDllPath) + 1) * sizeof(WCHAR);
-
-	if (!GetProcessHandleAndPid(TARGET_PROCESS, &ProcessHandle, &ProcessId))
-	{
-		PRINT_ERROR("GetProcessHandleAndPid");
-		return 1;
-	}
-
-	if (!DllInjection(ProcessHandle, FullDllPath, PayloadSize, ProcessId))
+	if (!DllInjection(FullDllPath, (SIZE_T)FileBufferSize))
 	{
 		PRINT_ERROR("DllInjection");
 		return 1;

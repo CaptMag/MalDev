@@ -12,16 +12,9 @@
 #define PRINT_ERROR(MSG, ...) fprintf(stderr, "[!] " MSG " Failed! Error: 0x%lx""\n", GetLastError())
 #define NTERROR(MSG, ...) fprintf(stderr, "[!] " MSG " Failed! Error: 0x%08X""\n", status)
 
-BOOL WritePayload
+BOOLEAN
+LocalThreadHijacking
 (
 	_In_ PVOID Payload,
-	_In_ SIZE_T PayloadSize,
-	_Out_ PVOID* TargetPayloadBuffer,
-	_Out_ HANDLE* ThreadHandle
-);
-
-BOOL HijackLocalThread
-(
-	_In_ HANDLE ThreadHandle,
-	_In_ PVOID TargetPayloadBuffer
+	_In_ SIZE_T PayloadSize
 );

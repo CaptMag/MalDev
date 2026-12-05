@@ -12,9 +12,9 @@
 #define PRINT_ERROR(MSG, ...) fprintf(stderr, "[!] " MSG " Failed! Error: 0x%lx""\n", GetLastError())
 #define NTERROR(MSG, ...) fprintf(stderr, "[!] " MSG " Failed! Error: 0x%08X""\n", status)
 
-BOOL RunViaApcInjection
+BOOLEAN
+LocalApcInjection
 (
 	_In_ PVOID Payload,
-	_In_ SIZE_T PayloadSize,
-	_In_ HANDLE ThreadHandle
+	_In_ SIZE_T PayloadSize
 );

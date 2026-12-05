@@ -28,7 +28,7 @@ typedef struct
 
 // https://github.com/kyleavery/AceLdr/blob/main/src/include.h#L15
 
-#define EasyRop4(Chain, Index, Api, Param1, Param2, Param3, Param4) \
+#define SETUP_ARGS4(Chain, Index, Api, Param1, Param2, Param3, Param4) \
 	do { \
 		Chain[Index].Rip = (DWORD64)(Api); \
 		Chain[Index].Rcx = (DWORD64)(Param1); \
@@ -38,7 +38,7 @@ typedef struct
 	} while(0)
 
 
-#define EasyRop3(Chain, Index, Api, Param1, Param2, Param3) \
+#define SETUP_ARGS3(Chain, Index, Api, Param1, Param2, Param3) \
 	do { \
 		Chain[Index].Rip = (DWORD64)(Api); \
 		Chain[Index].Rcx = (DWORD64)(Param1); \
@@ -47,7 +47,7 @@ typedef struct
 	} while(0)
 
 
-#define EasyRop2(Chain, Index, Api, Param1, Param2) \
+#define SETUP_ARGS2(Chain, Index, Api, Param1, Param2) \
 	do { \
 		Chain[Index].Rip = (DWORD64)(Api); \
 		Chain[Index].Rcx = (DWORD64)(Param1); \
@@ -55,14 +55,14 @@ typedef struct
 	} while(0)
 
 
-#define EasyRop1(Chain, Index, Api, Param1) \
+#define SETUP_ARGS1(Chain, Index, Api, Param1) \
 	do { \
 		Chain[Index].Rip = (DWORD64)(Api); \
 		Chain[Index].Rcx = (DWORD64)(Param1); \
 	} while(0)
 
 
-#define EasyRop0(Chain, Index, Api) \
+#define SETUP_ARGS0(Chain, Index, Api) \
 	do { \
 		Chain[Index].Rip = (DWORD64)(Api); \
 	} while(0)

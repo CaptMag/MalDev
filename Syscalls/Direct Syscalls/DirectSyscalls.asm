@@ -9,7 +9,7 @@ section .text
     global GrabSSN
     global ExecuteDirect
 
-GrabSSN:
+InitializeSyscalls:
     mov [NtdllSSN], 0
     mov [NtdllSSN], ecx
     ret

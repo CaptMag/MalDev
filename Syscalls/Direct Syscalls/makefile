@@ -5,7 +5,7 @@ CC = x86_64-w64-mingw32-gcc
 CFLAGS = -Wall
 
 TARGET = DirectSyscalls.exe
-C_SOURCES = Main.c Syscalls.c Invocation.c
+C_SOURCES = Main.c Syscalls.c Injection.c
 ASM_SRC = DirectSyscalls.asm
 ASM_OBJ = DirectSyscalls.o
 

@@ -1,63 +1,5 @@
 #include "NtdllUnhooking.h"
 
-#define NTDLL_PATH L"C:\\Windows\\System32\\Ntdll.dll"
-
-BOOL OpenDllFile
-(
-	_In_	LPCWSTR DllPath,
-	_Out_	LPVOID* lpBuffer
-)
-{
-
-	HANDLE	hFile				= NULL;
-	BOOL	State				= TRUE;
-	DWORD	lpNumberOfBytesRead = 0;
-	DWORD	NumberOfBytesRead	= 0;
-
-	if (!DllPath || !lpBuffer)
-		return FALSE;
-
-	if ((hFile = CreateFileW(DllPath, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL)) == NULL)
-	{
-		PRINT_ERROR("CreateFileA");
-		State = FALSE; goto _END_FUNC;
-	}
-
-	INFO("[0x%p] Current File Handle", hFile);
-
-	if ((NumberOfBytesRead = GetFileSize(hFile, NULL)) == INVALID_FILE_SIZE)
-	{
-		PRINT_ERROR("GetFileSize");
-		State = FALSE; goto _END_FUNC;
-	}
-
-	INFO("[%ld] Current File Size", NumberOfBytesRead);
-
-	if ((*lpBuffer = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, NumberOfBytesRead)) == NULL)
-	{
-		PRINT_ERROR("HeapAlloc");
-		State = FALSE; goto _END_FUNC;
-	}
-
-	INFO("[%ld] Allocated Bytes to Buffer", NumberOfBytesRead);
-
-	if (!ReadFile(hFile, *lpBuffer, NumberOfBytesRead, &lpNumberOfBytesRead, NULL))
-	{
-		PRINT_ERROR("ReadFile");
-		State = FALSE; goto _END_FUNC;
-	}
-
-	OKAY("Successfully Read File!");
-
-_END_FUNC:
-
-	if (hFile)
-		CloseHandle(hFile);
-
-	return State;
-
-}
-
 HMODULE GetLocalNtdllHandle(void)
 {
 
@@ -85,120 +27,99 @@ HMODULE GetLocalNtdllHandle(void)
 
 }
 
-BOOL WriteUnhookedNtdll
+BOOLEAN
+OpenAndWriteUnhookedNtdll
 (
-	_In_ PVOID	HookedNtdll,
-	_In_ PVOID	UnhookedNtdll,
-	_In_ SIZE_T TextSectionSize
+	_In_ LPCWSTR NtdllPath
 )
 {
 
-	DWORD OldProtection = 0;
-
-	if (!VirtualProtect(HookedNtdll, TextSectionSize, PAGE_EXECUTE_WRITECOPY, &OldProtection))
-	{
-		WARN("Failed to Change Memory Protections! PAGE_EXECUTE_WRITECOPY");
-		PRINT_ERROR("VirtualProtect");
-		return FALSE;
-	}
-
-	INFO("Current Memory Protection: WX");
-
-	RtlCopyMemory(HookedNtdll, UnhookedNtdll, TextSectionSize);
-
-	INFO("Copied Unhooked Ntdll to Hooked Ntdll!");
-	INFO("[0x%p] --> [0x%p] w/ Size [%zu]", HookedNtdll, UnhookedNtdll, TextSectionSize);
-
-	if (!VirtualProtect(HookedNtdll, TextSectionSize, OldProtection, &OldProtection))
-	{
-		WARN("Failed to Revert Memory Protections!");
-		PRINT_ERROR("VirtualProtect");
-		return FALSE;
-	}
-
-	INFO("Reverted Memory Protection!");
-
-	return TRUE;
-
-}
-
-BOOL ReplaceNtdll
-(
-	_In_ PVOID UnhookedNtdll
-)
-{
+	NTSTATUS				Status						= STATUS_SUCCESS;
+	BOOLEAN					State						= TRUE;
 
 	PIMAGE_NT_HEADERS64		pImageNtHeader				= NULL;
-	PIMAGE_SECTION_HEADER	pImageSection				= NULL;
+	PIMAGE_SECTION_HEADER	pImageSectionHeader			= NULL;
+
+	HANDLE					FileHandle					= NULL;
 	PVOID					HookedNtdllTextSection		= NULL;
 	PVOID					UnhookedNtdllTextSection	= NULL;
+	PVOID					UnhookedNtdllBuffer			= NULL;
+
+	DWORD					OldProtection				= 0;
 	SIZE_T					TextSectionSize				= 0;
-	HMODULE					Ntdll						= GetLocalNtdllHandle();
+	DWORD					NtdllFileSize				= 0;
 
-	INFO("[0x%p] Local Ntdll", Ntdll);
+	HMODULE					HookedNtdll					= GetLocalNtdllHandle();
 
-	pImageNtHeader = (PIMAGE_NT_HEADERS64)((ULONG_PTR)Ntdll + ((PIMAGE_DOS_HEADER)Ntdll)->e_lfanew);
+
+	if ((FileHandle = CreateFileW(NtdllPath, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL)) == INVALID_HANDLE_VALUE)
+	{
+		PRINT_ERROR("CreateFileW");
+		State = FALSE; goto _END_FUNC;
+	}
+
+	if ((NtdllFileSize = GetFileSize(FileHandle, NULL)) == INVALID_FILE_SIZE)
+	{
+		PRINT_ERROR("GetFileSize");
+		State = FALSE; goto _END_FUNC;
+	}
+
+	if ((UnhookedNtdllBuffer = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, NtdllFileSize)) == NULL)
+	{
+		PRINT_ERROR("HeapAlloc");
+		State = FALSE; goto _END_FUNC;
+	}
+
+	pImageNtHeader = (PIMAGE_NT_HEADERS64)(U_PTR(HookedNtdll) + ((PIMAGE_DOS_HEADER)HookedNtdll)->e_lfanew);
 	if (pImageNtHeader->Signature != IMAGE_NT_SIGNATURE)
-		return FALSE;
+	{
+		State = FALSE; goto _END_FUNC;
+	}
 
-	pImageSection = IMAGE_FIRST_SECTION(pImageNtHeader);
+	pImageSectionHeader = IMAGE_FIRST_SECTION(pImageNtHeader);
 	for (DWORD i = 0; i < pImageNtHeader->FileHeader.NumberOfSections; i++)
 	{
 
-		if (strcmp(pImageSection[i].Name, ".text") == 0)
+		if (stricmp((char*)pImageSectionHeader[i].Name, ".text") == 0)
 		{
 
-			HookedNtdllTextSection = (PVOID)((ULONG_PTR)Ntdll + pImageSection[i].VirtualAddress);
-
-			UnhookedNtdllTextSection = (PVOID)((ULONG_PTR)UnhookedNtdll + pImageSection[i].VirtualAddress);
-
-			TextSectionSize = pImageSection[i].Misc.VirtualSize;
+			HookedNtdllTextSection		= C_PTR(U_PTR(HookedNtdll) + pImageSectionHeader[i].VirtualAddress);
+			UnhookedNtdllTextSection	= C_PTR(U_PTR(UnhookedNtdllBuffer) + pImageSectionHeader[i].VirtualAddress);
+			TextSectionSize				= pImageSectionHeader[i].Misc.VirtualSize;
 			break;
 
 		}
 
 	}
 
-	INFO("Hooked Ntdll Text Section [0x%p] ", HookedNtdllTextSection);
-	INFO("Unhooked Ntdll Text Section [0x%p]", UnhookedNtdllTextSection);
-	INFO("Hooked Ntdll [0x%p] || Unhooked Ntdll [0x%p]", Ntdll, UnhookedNtdll);
-
-	CHAR("Replace Hooked Ntdll...");
-	getchar();
-
-	if (!WriteUnhookedNtdll(HookedNtdllTextSection, UnhookedNtdllTextSection, TextSectionSize))
+	if (HookedNtdllTextSection == NULL || UnhookedNtdllTextSection == NULL || TextSectionSize == 0)
 	{
-		PRINT_ERROR("WriteUnhookedNtdll");
-		return FALSE;
+		WARN("Failed to locate .text section in ntdll!");
+		State = FALSE; goto _END_FUNC;
 	}
 
-	return TRUE;
-
-}
-
-VOID CheckForHookedNtApi
-(
-	_In_ PVOID Nt_FunctionAddress
-)
-{
-
-	// mov r10, rcx
-	// mov rax, ???
-	BYTE	OriginalByteSequence[]	= { 0x4C, 0x8B, 0xD1, 0xB8 };
-	SIZE_T	BytesSize				= sizeof(OriginalByteSequence);
-	PVOID	CleanNtdll				= NULL;
-
-	OpenDllFile(NTDLL_PATH, &CleanNtdll);
-
-	if (memcmp(Nt_FunctionAddress, OriginalByteSequence, BytesSize) != 0) // different bytes
+	if (!VirtualProtect(HookedNtdllTextSection, TextSectionSize, PAGE_EXECUTE_WRITECOPY, &OldProtection))
 	{
-		WARN("Nt Stub Byte Sequence has been altered!");
-		INFO("Replacing Ntdll!");
-		ReplaceNtdll(CleanNtdll);
+		PRINT_ERROR("VirtualProtect");
+		State = FALSE; goto _END_FUNC;
 	}
-	else
+
+	memcpy(HookedNtdllTextSection, UnhookedNtdllTextSection, TextSectionSize);
+
+	if (!VirtualProtect(HookedNtdllTextSection, TextSectionSize, OldProtection, &OldProtection))
 	{
-		INFO("Continuing Execution. Address: 0x%p", Nt_FunctionAddress);
+		PRINT_ERROR("VirtualProtect");
+		State = FALSE; goto _END_FUNC;
 	}
+
+_END_FUNC:
+
+	if (FileHandle != NULL && FileHandle != INVALID_HANDLE_VALUE)
+		CloseHandle(FileHandle);
+
+	if (UnhookedNtdllBuffer != NULL)
+		UnmapViewOfFile(UnhookedNtdllBuffer);
+
+	return State;
 
 }
